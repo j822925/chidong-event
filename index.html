@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>池東知識王闖關系統</title>
+    <style>
+        body { font-family: 'Helvetica Neue', Arial, sans-serif; background-color: #f4f7f6; margin: 0; padding: 15px; color: #333; }
+        .container { max-width: 600px; margin: 0 auto; background: white; padding: 20px; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+        h1 { text-align: center; color: #2c3e50; font-size: 24px; margin-top: 0; }
+        label { display: block; margin-top: 15px; font-weight: bold; font-size: 16px; }
+        select, button { width: 100%; padding: 12px; margin-top: 8px; border-radius: 8px; border: 1px solid #ccc; font-size: 16px; box-sizing: border-box; }
+        select { background-color: #fff; }
+        .info-box { background-color: #e8f4f8; padding: 15px; border-radius: 8px; margin-top: 20px; text-align: center; display: none; }
+        .subject-display { font-size: 28px; font-weight: bold; color: #e74c3c; margin: 10px 0; }
+        .btn-draw { background-color: #f39c12; color: white; border: none; font-weight: bold; margin-top: 15px; }
+        .btn-pass { background-color: #27ae60; color: white; border: none; font-weight: bold; margin-top: 15px; display: none; }
+        .btn-draw:active, .btn-pass:active { opacity: 0.8; }
+        .status-badge { display: inline-block; padding: 5px 10px; border-radius: 20px; font-size: 14px; font-weight: bold; }
+        .status-passed { background-color: #d5f5e3; color: #27ae60; }
+        .status-pending { background-color: #fcf3cf; color: #f39c12; }
+        hr { border: 0; border-top: 1px solid #eee; margin: 25px 0; }
+        .record-list { list-style: none; padding: 0; margin: 0; }
+        .record-item { display: flex; justify-content: space-between; padding: 10px; border-bottom: 1px solid #eee; font-size: 15px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>🏆 池東知識王闖關系統</h1>
+    
+    <label>請選擇年級：</label>
+    <select id="gradeSelect">
+        <option value="">-- 點此選擇年級 --</option>
+        <option value="一">一年級 (需答對 5 題)</option>
+        <option value="二">二年級 (需答對 6 題)</option>
+        <option value="三">三年級 (需答對 7 題)</option>
+        <option value="四">四年級 (需答對 8 題)</option>
+        <option value="五">五年級 (需答對 9 題)</option>
+        <option value="六">六年級 (需答對 10 題)</option>
+    </select>
+
+    <label>請選擇學生：</label>
+    <select id="studentSelect" disabled>
+        <option value="">-- 請先選擇年級 --</option>
+    </select>
+
+    <div id="actionArea" class="info-box">
+        <div id="studentNameDisplay" style="font-size: 18px; font-weight: bold;"></div>
+        <div id="targetScoreDisplay" style="color: #666; margin-top: 5px;"></div>
+        
+        <button id="btnDraw" class="btn-draw">🎲 抽取闖關科目</button>
+        
+        <div id="subjectArea" style="display: none;">
+            <div style="margin-top: 15px;">抽中科目：</div>
+            <div id="subjectDisplay" class="subject-display"></div>
+            <div style="font-size: 14px; color: #7f8c8d; margin-bottom: 15px;">請引導學生掃描桌上的 QR Code 進行測驗</div>
+        </div>
+
+        <button id="btnPass" class="btn-pass">✅ 標記為過關</button>
+        <div id="passedMessage" style="display: none; color: #27ae60; font-weight: bold; margin-top: 15px; font-size: 18px;">🎉 此學生已過關！</div>
+    </div>
+
+    <hr>
+    <h3>📋 今日過關名單即時看</h3>
+    <ul id="recordList" class="record-list"></ul>
+</div>
+
+<script>
+    const studentsData = {
+        "一": ["陳育安", "薛立恒", "陳睿洋", "查澤京", "盧宥睿", "翁宇芯", "林書蓉", "顏宇潔", "蔡思曼", "許善旻"],
+        "二": ["盧彥程", "李炫鏜", "鍾岑姍", "蔡芷寧", "洪沛晴"],
+        "三": ["蔡翔宇", "盧俊佑", "盧樂宇", "黃冠瑞", "鍾安晴", "馮詩倚", "張心唯", "許茗甯", "李宸睿"],
+        "四": ["陳駿杰", "莊詠程", "鄭語葳", "楊臻妮", "洪琪恩", "盧俊彥", "林書萍"],
+        "五": ["黃敏程", "陳安邦", "許力云", "許安媃", "謝峻昇", "謝峻易", "張瑜文"],
+        "六": ["黃彌墉", "洪子仁", "許力元", "陳宥叡", "張心甯", "蘇芳嫻", "薛佳芯", "李依庭", "黃羽彤", "郭品彤", "李炫赫", "林筠蒨", "蔡雨萱"]
+    };
+    
+    const targets = {"一": 5, "二": 6, "三": 7, "四": 8, "五": 9, "六": 10};
+    const subjectsList = ["國語", "數學", "英語", "自然", "社會", "藝術", "健體"];
+    
+    // 初始化 localStorage
+    let records = JSON.parse(localStorage.getItem('chidong_records')) || {};
+
+    const gradeSelect = document.getElementById('gradeSelect');
+    const studentSelect = document.getElementById('studentSelect');
+    const actionArea = document.getElementById('actionArea');
+    const studentNameDisplay = document.getElementById('studentNameDisplay');
+    const targetScoreDisplay = document.getElementById('targetScoreDisplay');
+    const btnDraw = document.getElementById('btnDraw');
+    const subjectArea = document.getElementById('subjectArea');
+    const subjectDisplay = document.getElementById('subjectDisplay');
+    const btnPass = document.getElementById('btnPass');
+    const passedMessage = document.getElementById('passedMessage');
+    const recordList = document.getElementById('recordList');
+
+    function saveRecords() {
+        localStorage.setItem('chidong_records', JSON.stringify(records));
+        renderList();
+    }
+
+    gradeSelect.addEventListener('change', function() {
+        const grade = this.value;
+        studentSelect.innerHTML = '<option value="">-- 請選擇學生 --</option>';
+        actionArea.style.display = 'none';
+        
+        if (grade) {
+            studentSelect.disabled = false;
+            studentsData[grade].forEach(name => {
+                let opt = document.createElement('option');
+                opt.value = name;
+                opt.textContent = name;
+                studentSelect.appendChild(opt);
+            });
+        } else {
+            studentSelect.disabled = true;
+        }
+    });
+
+    studentSelect.addEventListener('change', function() {
+        const name = this.value;
+        const grade = gradeSelect.value;
+        
+        if (!name) {
+            actionArea.style.display = 'none';
+            return;
+        }
+
+        const studentKey = grade + "-" + name;
+        actionArea.style.display = 'block';
+        studentNameDisplay.textContent = grade + "年級 - " + name;
+        targetScoreDisplay.textContent = "通關條件：需答對 " + targets[grade] + " 題";
+
+        if (!records[studentKey]) {
+            records[studentKey] = { subject: null, passed: false };
+        }
+
+        updateActionArea(studentKey);
+    });
+
+    function updateActionArea(studentKey) {
+        const data = records[studentKey];
+        
+        if (data.passed) {
+            btnDraw.style.display = 'none';
+            subjectArea.style.display = 'block';
+            subjectDisplay.textContent = data.subject;
+            btnPass.style.display = 'none';
+            passedMessage.style.display = 'block';
+        } else if (data.subject) {
+            btnDraw.style.display = 'none';
+            subjectArea.style.display = 'block';
+            subjectDisplay.textContent = data.subject;
+            btnPass.style.display = 'block';
+            passedMessage.style.display = 'none';
+        } else {
+            btnDraw.style.display = 'block';
+            subjectArea.style.display = 'none';
+            btnPass.style.display = 'none';
+            passedMessage.style.display = 'none';
+        }
+    }
+
+    btnDraw.addEventListener('click', function() {
+        const name = studentSelect.value;
+        const grade = gradeSelect.value;
+        const studentKey = grade + "-" + name;
+        
+        const randomSubj = subjectsList[Math.floor(Math.random() * subjectsList.length)];
+        records[studentKey].subject = randomSubj;
+        saveRecords();
+        updateActionArea(studentKey);
+    });
+
+    btnPass.addEventListener('click', function() {
+        const name = studentSelect.value;
+        const grade = gradeSelect.value;
+        const studentKey = grade + "-" + name;
+        
+        records[studentKey].passed = true;
+        saveRecords();
+        updateActionArea(studentKey);
+    });
+
+    function renderList() {
+        recordList.innerHTML = '';
+        let hasData = false;
+        
+        for (let grade in studentsData) {
+            studentsData[grade].forEach(name => {
+                const key = grade + "-" + name;
+                if (records[key] && records[key].subject) {
+                    hasData = true;
+                    let li = document.createElement('li');
+                    li.className = 'record-item';
+                    
+                    let nameDiv = document.createElement('div');
+                    nameDiv.textContent = grade + "年級 " + name + " (" + records[key].subject + ")";
+                    
+                    let statusDiv = document.createElement('div');
+                    if (records[key].passed) {
+                        statusDiv.innerHTML = '<span class="status-badge status-passed">已過關</span>';
+                    } else {
+                        statusDiv.innerHTML = '<span class="status-badge status-pending">挑戰中</span>';
+                    }
+                    
+                    li.appendChild(nameDiv);
+                    li.appendChild(statusDiv);
+                    recordList.appendChild(li);
+                }
+            });
+        }
+        
+        if (!hasData) {
+            recordList.innerHTML = '<li style="text-align:center; color:#999; padding: 10px;">目前尚無挑戰紀錄</li>';
+        }
+    }
+
+    // 初始渲染列表
+    renderList();
+</script>
+</body>
+</html>
